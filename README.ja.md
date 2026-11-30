@@ -37,7 +37,11 @@ mark   + not expanded  ↱ drawn above
 
 上記は実際の描画サンプルです。
 GitHub 上で Issue/PR の紐づけが可能なものを API で取得し描画しています。
-`#2`, `gh-relations-fixtures#8` などは Link となっているため、Mac では cmd+click でブラウザで開くことができます。
+`#2`, `gh-relations-fixtures#8` などは OSC 8 のハイパーリンクとなっているため、対応したターミナルではブラウザで開くことができます (Mac では通常 cmd+click)。Terminal.app は非対応です。
+
+ターミナル上では、Issue/PR の状態が色付きで表示されます。
+
+![ターミナルでの色付きの描画例](screenshot.png)
 
 ## インストール
 
@@ -48,29 +52,48 @@ gh extension install ko-da-k/gh-relations
 ## 使い方
 
 ```bash
-gh relations [<number> | <url>] [flags]
+gh relations [<item>] [flags]
 ```
+
+`<item>` は起点とする Issue / pull request で、次のいずれかの形で書けます。
+
+| 書き方 | 意味 |
+|---|---|
+| `14` / `#14` | 現在のリポジトリ、または `--repo` のリポジトリ |
+| `ko-da-k/gh-relations#14` | 別のリポジトリ |
+| `https://github.com/ko-da-k/gh-relations/issues/14` | URL。`/issues/14` と `/pull/14` は同じものを指す |
+| (省略) | 現在のブランチの pull request |
 
 | flag | default | description |
 |---|---|---|
-| `--repo OWNER/REPO` | current repository | 裸の番号をどのリポジトリで引くか |
-| `--depth N` | `4` | graph を何段まで描画するか。どの種類の辺も 1 段として数える |
-| `--scope repo\|org\|all` | `org` | 展開してよい範囲。範囲外のノードも描かれるが、展開はされない |
-| `--max-nodes N` | `50` | グラフのノードがこの数に達したら打ち切る |
-| `--no-color` | off | 状態を色ではなく文字で書く |
+| `--repo OWNER/REPO` | current repository | 裸の番号をどのリポジトリで引くか。URL や `OWNER/REPO#N` で指定した場合はそちらが優先される |
+| `--depth N` | `4` | 何ホップ先まで展開するか。どの種類のリンクも 1 ホップとして数える |
+| `--scope repo\|org\|all` | `org` | 展開してよい範囲。`org` は同じ owner。範囲外の Issue/PR も描かれるが、展開はされない |
+| `--max-nodes N` | `50` | グラフの Issue/PR がこの数に達したら打ち切る |
+| `--no-color` | off | 状態を色ではなく各行に文字で書く。出力先がターミナルでない場合や `NO_COLOR` が設定されている場合も同様になる |
+
+ツリーは stdout に、それ以外 (制限で展開されなかった件数の注記など) は stderr に出力されるため、パイプやリダイレクトではツリーだけが得られます。
 
 ## 凡例
+
+行頭の記号は、その行が親 (すぐ上の行) に対して何であるかを表します。GitHub の Relationships サイドバーは見ている Issue/PR 側から見出しを付けているため、向きが逆になる点に注意してください。ツリーの下には、実際に現れた記号だけの凡例が出力されます。
 
 | | |
 |---|---|
 | `◯` / `◇` | Issue / pull request |
 | 緑・紫・赤・灰 | open・merged・closed・draft または not planned として closed |
-| `▸` | close or closed by |
-| `▴` / `▾` | parent / sub-issue |
-| `⊘` / `⊚` | blocking / blocked by |
-| `~` | related |
-| `=` | duplicate |
-| `▪` / `▫` | tracking / tracked by |
-| `@` | mentioned |
-| `↱` | グラフで重複して書かれている Issue/PR |
-| `+` | 制限によって展開されなかった |
+| `▸` | closes or closed by (`◇` が `◯` を close する) |
+| `▴` / `▾` | parent of / sub of |
+| `⊘` / `⊚` | blocks / blocked by |
+| `~` | relates to |
+| `=` | duplicate (API がどちらが重複元かを返さないことがあるため向きは区別しない) |
+| `▪` / `▫` | tracks / tracked in |
+| `@` | mentions |
+| `↱` | すでに上で描かれている Issue/PR。そのリンクは最初に描かれた方の下にある |
+| `+` | `--depth`、`--scope`、`--max-nodes` のいずれかで展開が止まった |
+
+複数のリンクで結ばれた 2 つの Issue/PR は、`▾▫` のように記号を重ねて 1 行で描かれます。
+
+## 制約
+
+本文中に書かれただけの `#14` のような参照は、GitHub が参照された側からしか返しません。そのため、起点の Issue/PR 自身が書いた参照のうち、closing keyword、タスクリストのチェックボックス、Relationships サイドバーのいずれでもないものは、その下に現れません。上の例では `#2` が `#5` と `#7` に言及していますが、`#2` の下には現れず、`#5` と `#7` の下に `@ #2` として現れています。もう 1 ホップ先まで辿ると、別の経路で見つかることがよくあります。

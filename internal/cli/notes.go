@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"io"
-	"sort"
 	"strings"
 
 	"github.com/ko-da-k/gh-relations/internal/graph"
@@ -30,15 +29,41 @@ func Notes(w io.Writer, g *graph.Graph, opts graph.Options) {
 		}
 	}
 
-	var parts []string
-	for reason, count := range reasons {
-		parts = append(parts, fmt.Sprintf("%d by --%s", count, reason))
-	}
-	sort.Strings(parts)
-	if len(parts) > 0 {
-		fmt.Fprintf(w, "Marked \"+\": %s. Raise the limit to go further.\n", strings.Join(parts, ", "))
+	if note := stopNote(reasons); note != "" {
+		fmt.Fprintln(w, note)
 	}
 	if partial > 0 {
 		fmt.Fprintf(w, "%d item(s) have more links than one page holds; only the first page was read.\n", partial)
 	}
+}
+
+// stopOrder is the order the limits are named in, which is the order their
+// flags are listed in.
+var stopOrder = []graph.StopReason{graph.StopDepth, graph.StopScope, graph.StopMaxNodes}
+
+// stopNote says how many items carry a "+" and which limit stopped each, or
+// returns "" when none did. The count comes first and carries its noun, so that
+// it cannot be read as an item number such as "#2".
+func stopNote(reasons map[graph.StopReason]int) string {
+	var parts []string
+	total := 0
+	for _, reason := range stopOrder {
+		if count := reasons[reason]; count > 0 {
+			parts = append(parts, fmt.Sprintf("%d hit --%s", count, reason))
+			total += count
+		}
+	}
+	if total == 0 {
+		return ""
+	}
+
+	subject := fmt.Sprintf("%d items marked \"+\" were", total)
+	if total == 1 {
+		subject = "1 item marked \"+\" was"
+	}
+	object := "it"
+	if len(parts) > 1 {
+		object = "them"
+	}
+	return fmt.Sprintf("%s not expanded: %s. Raise %s to go further.", subject, strings.Join(parts, ", "), object)
 }
